@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, User as UserIcon, Activity, CalendarDays, PlusCircle, AlertTriangle } from 'lucide-react';
+import { LogOut, UsersRound, Hospital, CalendarRange, Plus, AlertTriangle, Trash2, Edit, BarChart, Stethoscope } from 'lucide-react';
 import api from '../api';
 
 export default function AdminDashboard() {
@@ -11,11 +11,12 @@ export default function AdminDashboard() {
   const [students, setStudents] = useState([]);
   const [areas, setAreas] = useState([]);
   const [assignments, setAssignments] = useState([]);
+  const [stats, setStats] = useState({ total_students: 0, total_areas: 0, active_assignments: 0 });
 
   // Form state
-  const [newStudent, setNewStudent] = useState({ student_id_number: '', first_name: '', last_name: '', program: 'BS Nursing', year_level: '3rd Year', contact_email: '', contact_phone: '', password: 'password123' });
+  const [newStudent, setNewStudent] = useState({ student_id_number: 'C-', first_name: '', last_name: '', program: 'BS Nursing', year_level: '3rd Year', contact_email: '', contact_phone: '' });
   const [newArea, setNewArea] = useState({ name: '', max_capacity: 1 });
-  const [newAssignment, setNewAssignment] = useState({ student_id: '', area_id: '', start_date: '', end_date: '', shift_type: 'Morning' });
+  const [newAssignment, setNewAssignment] = useState({ student_id: '', area_id: '', start_date: '', end_date: '', shift_start_time: '08:00', shift_end_time: '16:00', shift_type: 'Morning' });
 
   // UI state
   const [error, setError] = useState('');
@@ -23,14 +24,16 @@ export default function AdminDashboard() {
 
   const fetchDashboardData = async () => {
     try {
-      const [stRes, arRes, asRes] = await Promise.all([
+      const [stRes, arRes, asRes, statRes] = await Promise.all([
         api.get('/students/'),
         api.get('/areas/'),
-        api.get('/assignments/')
+        api.get('/assignments/'),
+        api.get('/analytics/dashboard')
       ]);
       setStudents(stRes.data);
       setAreas(arRes.data);
       setAssignments(asRes.data);
+      setStats(statRes.data);
     } catch (err) {
       console.error(err);
     }
@@ -45,73 +48,140 @@ export default function AdminDashboard() {
     navigate('/login');
   };
 
+  const showMessage = (type, msg) => {
+    if (type === 'error') { setError(msg); setSuccess(''); }
+    else { setSuccess(msg); setError(''); }
+    setTimeout(() => { setError(''); setSuccess(''); }, 5000);
+  }
+
+  // --- STUDENT CRUD ---
   const handleCreateStudent = async (e) => {
     e.preventDefault();
-    setError(''); setSuccess('');
     try {
       await api.post('/students/', newStudent);
-      setSuccess('Student created successfully');
+      showMessage('success', 'Student created successfully');
+      setNewStudent({ ...newStudent, student_id_number: 'C-', first_name: '', last_name: '', contact_email: '', contact_phone: '' });
       fetchDashboardData();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to create student');
+      showMessage('error', err.response?.data?.detail || 'Failed to create student');
     }
   };
 
+  const handleDeleteStudent = async (id) => {
+    if(!window.confirm("Delete this student?")) return;
+    try {
+      await api.delete(`/students/${id}`);
+      showMessage('success', 'Student deleted.');
+      fetchDashboardData();
+    } catch (err) {
+      showMessage('error', 'Could not delete student. Check if they have active assignments.');
+    }
+  }
+
+  // --- AREA CRUD ---
   const handleCreateArea = async (e) => {
     e.preventDefault();
-    setError(''); setSuccess('');
     try {
       await api.post('/areas/', newArea);
-      setSuccess('Area created successfully');
+      showMessage('success', 'Area created successfully');
+      setNewArea({ name: '', max_capacity: 1 });
       fetchDashboardData();
     } catch (err) {
-      setError('Failed to create area');
+      showMessage('error', 'Failed to create area');
     }
   };
 
+  const handleDeleteArea = async (id) => {
+    if(!window.confirm("Delete this clinical area?")) return;
+    try {
+      await api.delete(`/areas/${id}`);
+      showMessage('success', 'Area deleted.');
+      fetchDashboardData();
+    } catch (err) {
+      showMessage('error', 'Could not delete area. Check active assignments.');
+    }
+  }
+
+  // --- ASSIGNMENT CRUD ---
   const handleCreateAssignment = async (e) => {
     e.preventDefault();
-    setError(''); setSuccess('');
     try {
-      await api.post('/assignments/', newAssignment);
-      setSuccess('Assignment created successfully! Conflict check passed.');
+      // Ensure times have seconds for strict SQL time format
+      const payload = {
+        ...newAssignment,
+        shift_start_time: newAssignment.shift_start_time.length === 5 ? newAssignment.shift_start_time + ':00' : newAssignment.shift_start_time,
+        shift_end_time: newAssignment.shift_end_time.length === 5 ? newAssignment.shift_end_time + ':00' : newAssignment.shift_end_time,
+      }
+      await api.post('/assignments/', payload);
+      showMessage('success', 'Assignment created successfully! Conflict check passed.');
       fetchDashboardData();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to create assignment');
+      showMessage('error', err.response?.data?.detail || 'Conflict Detected: Failed to create assignment');
     }
   };
 
+  const handleDeleteAssignment = async (id) => {
+    if(!window.confirm("Delete this assignment?")) return;
+    try {
+      await api.delete(`/assignments/${id}`);
+      showMessage('success', 'Assignment deleted.');
+      fetchDashboardData();
+    } catch (err) {
+      showMessage('error', 'Failed to delete assignment');
+    }
+  }
+
   return (
-    <div style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
-        <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', color: 'var(--deep-pink)' }}>
-          <Activity /> Admin Control Panel
+    <div style={{ padding: '32px', maxWidth: '1400px', margin: '0 auto' }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '40px' }}>
+        <h1 style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '2.25rem', color: 'var(--text-dark)' }}>
+          <div style={{ background: 'var(--primary-gradient)', padding: '10px', borderRadius: '16px', display: 'flex', boxShadow: '0 8px 24px rgba(255, 182, 193, 0.4)' }}>
+            <Stethoscope size={28} color="white" />
+          </div>
+          Admin Portal
         </h1>
-        <button onClick={handleLogout} className="btn-primary" style={{ backgroundColor: '#ff4d4d' }}>
-          <LogOut size={16} style={{ verticalAlign: 'middle', marginRight: '6px' }}/> Logout
+        <button onClick={handleLogout} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1.5px solid #FFEBEE', color: '#D32F2F', padding: '10px 20px' }}>
+          <LogOut size={18} /> Sign Out
         </button>
       </header>
 
-      {error && <div className="alert-error"><AlertTriangle size={18} style={{ verticalAlign: 'middle' }}/> {error}</div>}
-      {success && <div className="alert-success">{success}</div>}
+      {/* Analytics Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '24px', marginBottom: '40px' }}>
+        <div className="card" style={{ padding: '24px', borderLeft: '6px solid #FFB6C1' }}>
+          <div style={{ color: 'var(--text-light)', fontSize: '0.85rem', fontWeight: 700, textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.05em' }}>Total Students</div>
+          <div style={{ fontSize: '2.5rem', fontWeight: 800, color: 'var(--text-dark)' }}>{stats.total_students}</div>
+        </div>
+        <div className="card" style={{ padding: '24px', borderLeft: '6px solid #FFB6C1' }}>
+          <div style={{ color: 'var(--text-light)', fontSize: '0.85rem', fontWeight: 700, textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.05em' }}>Clinical Areas</div>
+          <div style={{ fontSize: '2.5rem', fontWeight: 800, color: 'var(--text-dark)' }}>{stats.total_areas}</div>
+        </div>
+        <div className="card" style={{ padding: '24px', borderLeft: '4px solid #FF8BA7', background: 'linear-gradient(to right, #FFF5F7, #FFFFFF)' }}>
+          <div style={{ color: 'var(--text-light)', fontSize: '0.85rem', fontWeight: 700, textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.05em' }}>Active Assignments</div>
+          <div style={{ fontSize: '2.5rem', fontWeight: 800, color: '#FF8BA7' }}>{stats.active_assignments}</div>
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error"><AlertTriangle size={20} /> {error}</div>}
+      {success && <div className="alert alert-success">{success}</div>}
 
       <div className="tabs">
         <div className={`tab ${activeTab === 'assignments' ? 'active' : ''}`} onClick={() => setActiveTab('assignments')}>
-          <CalendarDays size={16} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> Assignments
+          <CalendarRange size={18} /> Rotations
         </div>
         <div className={`tab ${activeTab === 'students' ? 'active' : ''}`} onClick={() => setActiveTab('students')}>
-          <UserIcon size={16} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> Manage Students
+          <UsersRound size={18} /> Student Database
         </div>
         <div className={`tab ${activeTab === 'areas' ? 'active' : ''}`} onClick={() => setActiveTab('areas')}>
-          <Activity size={16} style={{ verticalAlign: 'middle', marginRight: '6px' }} /> Clinical Areas
+          <Hospital size={18} /> Clinical Facilities
         </div>
       </div>
 
       <div className="card">
+        {/* ASSIGNMENTS TAB */}
         {activeTab === 'assignments' && (
           <div>
-            <h2>Create New Rotation Assignment</h2>
-            <form onSubmit={handleCreateAssignment} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '16px', alignItems: 'end', marginBottom: '32px' }}>
+            <h2 style={{ marginBottom: '24px' }}>Create Rotation Assignment</h2>
+            <form onSubmit={handleCreateAssignment} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', alignItems: 'end', marginBottom: '40px' }}>
               <div>
                 <label className="label">Student</label>
                 <select className="input-field" style={{ marginBottom: 0 }} required value={newAssignment.student_id} onChange={e => setNewAssignment({...newAssignment, student_id: e.target.value})}>
@@ -127,44 +197,148 @@ export default function AdminDashboard() {
                 </select>
               </div>
               <div>
-                <label className="label">Start Date</label>
-                <input type="date" className="input-field" style={{ marginBottom: 0 }} required value={newAssignment.start_date} onChange={e => setNewAssignment({...newAssignment, start_date: e.target.value})} />
+                <label className="label">Date Range</label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input type="date" className="input-field" style={{ marginBottom: 0 }} required value={newAssignment.start_date} onChange={e => setNewAssignment({...newAssignment, start_date: e.target.value})} />
+                  <input type="date" className="input-field" style={{ marginBottom: 0 }} required value={newAssignment.end_date} onChange={e => setNewAssignment({...newAssignment, end_date: e.target.value})} />
+                </div>
               </div>
-              <div>
-                <label className="label">End Date</label>
-                <input type="date" className="input-field" style={{ marginBottom: 0 }} required value={newAssignment.end_date} onChange={e => setNewAssignment({...newAssignment, end_date: e.target.value})} />
+              <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px' }}>
+                <div>
+                    <label className="label">Time Range</label>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                    <input type="time" className="input-field" style={{ marginBottom: 0 }} required value={newAssignment.shift_start_time} onChange={e => setNewAssignment({...newAssignment, shift_start_time: e.target.value})} />
+                    <input type="time" className="input-field" style={{ marginBottom: 0 }} required value={newAssignment.shift_end_time} onChange={e => setNewAssignment({...newAssignment, shift_end_time: e.target.value})} />
+                    </div>
+                </div>
+                <div>
+                    <label className="label">Shift Details</label>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                        <select className="input-field" style={{ marginBottom: 0, width: '60%' }} value={newAssignment.shift_type} onChange={e => setNewAssignment({...newAssignment, shift_type: e.target.value})}>
+                        <option>Morning</option>
+                        <option>Afternoon</option>
+                        <option>Night</option>
+                        </select>
+                        <button type="submit" className="btn-primary" style={{ flexGrow: 1 }}><Plus size={18} /> Assign</button>
+                    </div>
+                </div>
               </div>
-              <div>
-                <label className="label">Shift Type</label>
-                <select className="input-field" style={{ marginBottom: 0 }} value={newAssignment.shift_type} onChange={e => setNewAssignment({...newAssignment, shift_type: e.target.value})}>
-                  <option>Morning</option>
-                  <option>Afternoon</option>
-                  <option>Night</option>
-                </select>
-              </div>
-              <button type="submit" className="btn-primary" style={{ marginBottom: 0 }}><PlusCircle size={16} /> Assign</button>
             </form>
 
-            <h3 style={{ marginTop: '32px' }}>Active Rotation Schedule</h3>
-            <table>
-              <thead><tr><th>Student</th><th>Area</th><th>Dates</th><th>Shift</th><th>Status</th></tr></thead>
-              <tbody>
-                {assignments.map(a => (
-                  <tr key={a.id}>
-                    <td>{a.student?.first_name} {a.student?.last_name}</td>
-                    <td>{a.area?.name}</td>
-                    <td>{a.start_date} to {a.end_date}</td>
-                    <td>{a.shift_type}</td>
-                    <td><span style={{ background: '#e8f5e9', color: '#2e7d32', padding: '4px 8px', borderRadius: '12px', fontSize: '0.85em' }}>{a.status}</span></td>
-                  </tr>
-                ))}
-                {assignments.length === 0 && <tr><td colSpan="5" style={{ textAlign: 'center' }}>No assignments found</td></tr>}
-              </tbody>
-            </table>
+            <h3 style={{ borderBottom: '2.5px solid #FFF5F7', paddingBottom: '16px', marginBottom: '24px', color: 'var(--text-dark)' }}>Active Rotation Schedule</h3>
+            <div className="table-container">
+              <table>
+                <thead><tr><th>Student</th><th>Facility</th><th>Schedule</th><th>Times</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {assignments.map(a => (
+                    <tr key={a.id}>
+                      <td><div style={{ fontWeight: 600 }}>{a.student?.first_name} {a.student?.last_name}</div><div style={{ fontSize: '0.8rem', color: 'var(--text-light)' }}>{a.student?.student_id_number}</div></td>
+                      <td>{a.area?.name}</td>
+                      <td>{a.start_date}<br/><span style={{ color: 'var(--text-light)', fontSize: '0.85rem' }}>to {a.end_date}</span></td>
+                      <td>{a.shift_start_time} - {a.shift_end_time}<br/><span style={{ color: 'var(--text-light)', fontSize: '0.85rem' }}>({a.shift_type})</span></td>
+                      <td><span className="badge badge-active">{a.status}</span></td>
+                      <td>
+                        <button onClick={() => handleDeleteAssignment(a.id)} style={{ background: 'none', border: 'none', color: '#E53935', cursor: 'pointer', padding: '8px' }}><Trash2 size={18} /></button>
+                      </td>
+                    </tr>
+                  ))}
+                  {assignments.length === 0 && <tr><td colSpan="6" style={{ textAlign: 'center', padding: '32px' }}>No active assignments found</td></tr>}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
-        {/* Similar logic for students and areas tabs would go here */}
+        {/* STUDENTS TAB */}
+        {activeTab === 'students' && (
+          <div>
+            <h2 style={{ marginBottom: '24px' }}>Register New Student</h2>
+            <form onSubmit={handleCreateStudent} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', alignItems: 'end', marginBottom: '40px' }}>
+               <div>
+                <label className="label">Student ID (C-)</label>
+                <input type="text" className="input-field" style={{ marginBottom: 0 }} required value={newStudent.student_id_number} onChange={e => setNewStudent({...newStudent, student_id_number: e.target.value.toUpperCase()})} />
+               </div>
+               <div>
+                <label className="label">First Name</label>
+                <input type="text" className="input-field" style={{ marginBottom: 0 }} required value={newStudent.first_name} onChange={e => setNewStudent({...newStudent, first_name: e.target.value})} />
+               </div>
+               <div>
+                <label className="label">Last Name</label>
+                <input type="text" className="input-field" style={{ marginBottom: 0 }} required value={newStudent.last_name} onChange={e => setNewStudent({...newStudent, last_name: e.target.value})} />
+               </div>
+               <div>
+                <label className="label">Program</label>
+                <select className="input-field" style={{ marginBottom: 0 }} required value={newStudent.program} onChange={e => setNewStudent({...newStudent, program: e.target.value})}>
+                  <option>BS Nursing</option>
+                  <option>BS Psychology</option>
+                </select>
+               </div>
+               <div>
+                <label className="label">Contact Email</label>
+                <input type="email" className="input-field" style={{ marginBottom: 0 }} required value={newStudent.contact_email} onChange={e => setNewStudent({...newStudent, contact_email: e.target.value})} />
+               </div>
+               <button type="submit" className="btn-primary" style={{ marginBottom: 0 }}><Plus size={18} /> Create Profile</button>
+            </form>
+
+            <h3 style={{ borderBottom: '2.5px solid #FFF5F7', paddingBottom: '16px', marginBottom: '24px', color: 'var(--text-dark)' }}>Student Database</h3>
+            <div className="table-container">
+              <table>
+                <thead><tr><th>ID</th><th>Name</th><th>Program</th><th>Contact</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {students.map(s => (
+                    <tr key={s.id}>
+                      <td style={{ fontWeight: 600 }}>{s.student_id_number}</td>
+                      <td>{s.first_name} {s.last_name}</td>
+                      <td>{s.program} ({s.year_level})</td>
+                      <td>{s.contact_email}</td>
+                      <td>
+                        <button onClick={() => handleDeleteStudent(s.id)} style={{ background: 'none', border: 'none', color: '#E53935', cursor: 'pointer', padding: '8px' }}><Trash2 size={18} /></button>
+                      </td>
+                    </tr>
+                  ))}
+                  {students.length === 0 && <tr><td colSpan="5" style={{ textAlign: 'center', padding: '32px' }}>No students found</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* AREAS TAB */}
+        {activeTab === 'areas' && (
+          <div>
+            <h2 style={{ marginBottom: '24px' }}>Add Clinical Facility</h2>
+            <form onSubmit={handleCreateArea} style={{ display: 'flex', gap: '20px', alignItems: 'end', marginBottom: '40px' }}>
+               <div style={{ flexGrow: 2 }}>
+                <label className="label">Facility/Area Name</label>
+                <input type="text" className="input-field" style={{ marginBottom: 0 }} required value={newArea.name} onChange={e => setNewArea({...newArea, name: e.target.value})} />
+               </div>
+               <div style={{ flexGrow: 1 }}>
+                <label className="label">Max Capacity (Students)</label>
+                <input type="number" min="1" className="input-field" style={{ marginBottom: 0 }} required value={newArea.max_capacity} onChange={e => setNewArea({...newArea, max_capacity: parseInt(e.target.value)})} />
+               </div>
+               <button type="submit" className="btn-primary" style={{ marginBottom: 0 }}><Plus size={18} /> Add Facility</button>
+            </form>
+
+            <h3 style={{ borderBottom: '2.5px solid #FFF5F7', paddingBottom: '16px', marginBottom: '24px', color: 'var(--text-dark)' }}>Registered Facilities</h3>
+            <div className="table-container">
+              <table>
+                <thead><tr><th>Facility Name</th><th>Capacity limit</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {areas.map(a => (
+                    <tr key={a.id}>
+                      <td style={{ fontWeight: 600 }}>{a.name}</td>
+                      <td><span className="badge badge-inactive">Max: {a.max_capacity}</span></td>
+                      <td>
+                        <button onClick={() => handleDeleteArea(a.id)} style={{ background: 'none', border: 'none', color: '#E53935', cursor: 'pointer', padding: '8px' }}><Trash2 size={18} /></button>
+                      </td>
+                    </tr>
+                  ))}
+                  {areas.length === 0 && <tr><td colSpan="3" style={{ textAlign: 'center', padding: '32px' }}>No facilities found</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity } from 'lucide-react';
+import { Stethoscope, AlertCircle } from 'lucide-react';
 import api from '../api';
 
 export default function Login() {
@@ -14,20 +14,28 @@ export default function Login() {
     e.preventDefault();
     setLoading(true);
     setError('');
+
+    // Pre-validation for students (C- prefix or Email)
+    const isEmail = username.includes('@');
+    if (username !== 'admin' && !username.startsWith('C-') && !isEmail) {
+      setError('Enter your Student ID (C-XXXX) or Email Address');
+      setLoading(false);
+      return;
+    }
     
     try {
-      // For OAuth2 password request form, we need URL encoding
-      const response = await api.post('/token', {
+      const response = await api.post('/auth/token', {
         username,
         password,
-        role: "not_used_here" // Placeholder for schema
+        role: "not_used_here"
       });
 
-      const { access_token, role, user_id } = response.data;
+      const { access_token, role, user_id, must_change_password } = response.data;
       
       localStorage.setItem('token', access_token);
       localStorage.setItem('role', role);
       localStorage.setItem('user_id', user_id);
+      localStorage.setItem('must_change_password', must_change_password);
       
       if (role === 'admin') {
         navigate('/admin');
@@ -35,56 +43,83 @@ export default function Login() {
         navigate('/student');
       }
     } catch (err) {
-      setError('Invalid username or password');
+      if (err.response && err.response.status === 401) {
+        setError('Invalid username or password');
+      } else {
+        setError('An unexpected error occurred. Is the server running?');
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const isInvalidFormat = username !== '' && username !== 'admin' && !username.startsWith('C-') && !username.includes('@');
+
   return (
     <div className="flex-center">
-      <div className="card" style={{ maxWidth: '400px', width: '100%', textAlign: 'center' }}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
-          <Activity size={48} color="var(--deep-pink)" />
+      <div className="card card-hover" style={{ maxWidth: '420px', width: '100%', textAlign: 'center', padding: '40px 32px' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '24px' }}>
+          <div style={{ background: 'var(--primary-gradient)', padding: '16px', borderRadius: '50%', boxShadow: '0 8px 24px rgba(255, 182, 193, 0.5)' }}>
+            <Stethoscope size={36} color="white" />
+          </div>
         </div>
-        <h2 style={{ marginBottom: '8px' }}>Clinical Rotation System</h2>
-        <p style={{ color: 'var(--text-light)', marginBottom: '24px' }}>Sign in to continue</p>
+        <h2 style={{ marginBottom: '8px', fontSize: '1.75rem', fontWeight: '700' }}>Welcome Back</h2>
+        <p style={{ color: 'var(--text-light)', marginBottom: '32px', fontSize: '0.95rem' }}>Clinical Rotation Management</p>
         
-        {error && <div className="alert-error">{error}</div>}
+        {error && (
+          <div className="alert alert-error" style={{ fontSize: '0.9rem', textAlign: 'left' }}>
+            <AlertCircle size={18} /> {error}
+          </div>
+        )}
         
-        <form onSubmit={handleLogin}>
-          <div style={{ textAlign: 'left' }}>
-            <label className="label">Username / Student ID</label>
+        <form onSubmit={handleLogin} style={{ textAlign: 'left' }}>
+          <div style={{ marginBottom: '16px' }}>
+            <label className="label">Username or Student ID</label>
             <input 
               type="text" 
               className="input-field" 
-              placeholder="admin or NURS-2023-..."
+              placeholder="e.g. C-2023-001 or admin"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => {
+                let val = e.target.value;
+                if (val.toLowerCase().startsWith('c') && !val.includes('@')) {
+                  val = val.toUpperCase();
+                } else if (val === 'admin') {
+                  val = val.toLowerCase();
+                }
+                setUsername(val);
+                setError('');
+              }}
+              style={{ 
+                borderColor: isInvalidFormat ? '#FFB6C1' : '',
+                marginBottom: isInvalidFormat ? '4px' : '20px'
+              }}
               required
             />
+            {isInvalidFormat && (
+              <span style={{ color: '#D32F2F', fontSize: '0.8rem', display: 'block', marginBottom: '16px' }}>
+                Please enter a valid Student ID or Email
+              </span>
+            )}
           </div>
-          <div style={{ textAlign: 'left' }}>
+          
+          <div style={{ marginBottom: '24px' }}>
             <label className="label">Password</label>
             <input 
               type="password" 
               className="input-field" 
-              placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
+              placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </div>
           
-          <button type="submit" className="btn-primary" style={{ width: '100%', marginTop: '8px' }} disabled={loading}>
-            {loading ? 'Signing in...' : 'Sign In'}
+          <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={loading}>
+            {loading ? 'Authenticating...' : 'Sign In to Portal'}
           </button>
         </form>
         
-        <div style={{ marginTop: '24px', fontSize: '0.85rem', color: 'var(--text-light)' }}>
-          <p>Demo Admin: admin / admin123</p>
-          <p>Demo Student: 2023-001 / password123</p>
-        </div>
       </div>
     </div>
   );
