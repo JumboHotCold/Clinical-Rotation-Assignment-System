@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-    baseURL: 'http://localhost:8000',
+    baseURL: 'http://localhost:8001',
 });
 
 // Automatically attach token to every request if it exists
@@ -24,5 +24,14 @@ api.interceptors.response.use(
         return Promise.reject(error);
     }
 );
+
+export const checkHealth = async () => {
+    try {
+        const res = await api.get('/health');
+        return res.data.status === 'ok';
+    } catch (err) {
+        return false;
+    }
+};
 
 export default api;

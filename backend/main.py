@@ -30,6 +30,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
+
+
 # Auto-seed admin on startup if not exists
 @app.on_event("startup")
 def create_initial_data():

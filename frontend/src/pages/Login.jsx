@@ -1,14 +1,26 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Stethoscope, AlertCircle } from 'lucide-react';
-import api from '../api';
+import { Stethoscope, AlertCircle, RefreshCcw, Activity } from 'lucide-react';
+import api, { checkHealth } from '../api';
 
 export default function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [serverStatus, setServerStatus] = useState('checking'); // 'checking', 'online', 'offline'
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const verifyServer = async () => {
+      const isAlive = await checkHealth();
+      setServerStatus(isAlive ? 'online' : 'offline');
+    };
+    
+    verifyServer();
+    const interval = setInterval(verifyServer, 30000); // Check every 30s
+    return () => clearInterval(interval);
+  }, []);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -43,10 +55,13 @@ export default function Login() {
         navigate('/student');
       }
     } catch (err) {
-      if (err.response && err.response.status === 401) {
+      if (!err.response) {
+        setError('Cannot connect to Backend Server. Please ensure uvicorn is running on port 8001.');
+        setServerStatus('offline');
+      } else if (err.response.status === 401) {
         setError('Invalid username or password');
       } else {
-        setError('An unexpected error occurred. Is the server running?');
+        setError('An unexpected error occurred. Please try again.');
       }
     } finally {
       setLoading(false);
@@ -65,6 +80,27 @@ export default function Login() {
         </div>
         <h2 style={{ marginBottom: '8px', fontSize: '1.75rem', fontWeight: '700' }}>Welcome Back</h2>
         <p style={{ color: 'var(--text-light)', marginBottom: '32px', fontSize: '0.95rem' }}>Clinical Rotation Management</p>
+        
+        {/* Server Status Indicator */}
+        <div style={{ 
+          display: 'flex', 
+          alignItems: 'center', 
+          justifyContent: 'center', 
+          gap: '8px', 
+          marginBottom: '24px',
+          padding: '8px 16px',
+          borderRadius: '12px',
+          fontSize: '0.85rem',
+          fontWeight: 600,
+          background: serverStatus === 'online' ? '#E8F5E9' : serverStatus === 'offline' ? '#FFEBEE' : '#F5F5F5',
+          color: serverStatus === 'online' ? '#2E7D32' : serverStatus === 'offline' ? '#C62828' : '#757575',
+          border: `1px solid ${serverStatus === 'online' ? '#C8E6C9' : serverStatus === 'offline' ? '#FFCDD2' : '#E0E0E0'}`
+        }}>
+          {serverStatus === 'checking' && <RefreshCcw size={14} className="animate-spin" />}
+          {serverStatus === 'online' && <Activity size={14} />}
+          {serverStatus === 'offline' && <AlertCircle size={14} />}
+          {serverStatus === 'checking' ? 'Checking connection...' : serverStatus === 'online' ? 'Backend System Online' : 'Backend System Offline'}
+        </div>
         
         {error && (
           <div className="alert alert-error" style={{ fontSize: '0.9rem', textAlign: 'left' }}>

@@ -14,7 +14,7 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState({ total_students: 0, total_areas: 0, active_assignments: 0 });
 
   // Form state
-  const [newStudent, setNewStudent] = useState({ student_id_number: 'C-', first_name: '', last_name: '', program: 'BS Nursing', year_level: '3rd Year', contact_email: '', contact_phone: '' });
+  const [newStudent, setNewStudent] = useState({ student_id_number: 'C-', first_name: '', last_name: '', program: 'BS Nursing', year_level: '2nd Year', contact_email: '', contact_phone: '' });
   const [newArea, setNewArea] = useState({ name: '', max_capacity: 1 });
   const [newAssignment, setNewAssignment] = useState({ student_id: '', area_id: '', start_date: '', end_date: '', shift_start_time: '08:00', shift_end_time: '16:00', shift_type: 'Morning' });
 
@@ -270,7 +270,14 @@ export default function AdminDashboard() {
                 <label className="label">Program</label>
                 <select className="input-field" style={{ marginBottom: 0 }} required value={newStudent.program} onChange={e => setNewStudent({...newStudent, program: e.target.value})}>
                   <option>BS Nursing</option>
-                  <option>BS Psychology</option>
+                </select>
+               </div>
+               <div>
+                <label className="label">Year Level</label>
+                <select className="input-field" style={{ marginBottom: 0 }} required value={newStudent.year_level} onChange={e => setNewStudent({...newStudent, year_level: e.target.value})}>
+                  <option>2nd Year</option>
+                  <option>3rd Year</option>
+                  <option>4th Year</option>
                 </select>
                </div>
                <div>
