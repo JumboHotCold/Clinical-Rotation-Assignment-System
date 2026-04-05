@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from . import models, schemas
 from passlib.context import CryptContext
 import datetime
@@ -27,32 +27,41 @@ def get_user_by_username(db: Session, username: str):
 # --- Students ---
 
 def get_students(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(models.Student).offset(skip).limit(limit).all()
+    return db.query(models.Student).options(
+        joinedload(models.Student.user),
+        joinedload(models.Student.assignments)
+    ).offset(skip).limit(limit).all()
 
 def create_student(db: Session, student: schemas.StudentCreate):
     password_to_hash = student.password or "password123"
     hashed_password = get_password_hash(password_to_hash)
     username = student.student_id_number
-    # must_change_password defaults to True for new students
-    db_user = models.User(username=username, hashed_password=hashed_password, role="student", must_change_password=True)
-    db.add(db_user)
-    db.commit()
-    db.refresh(db_user)
+    
+    try:
+        # Create User
+        db_user = models.User(username=username, hashed_password=hashed_password, role="student", must_change_password=True)
+        db.add(db_user)
+        db.flush() # Get user ID without committing
 
-    db_student = models.Student(
-        user_id=db_user.id,
-        student_id_number=student.student_id_number,
-        first_name=student.first_name,
-        last_name=student.last_name,
-        contact_email=student.contact_email,
-        contact_phone=student.contact_phone,
-        program=student.program,
-        year_level=student.year_level
-    )
-    db.add(db_student)
-    db.commit()
-    db.refresh(db_student)
-    return db_student
+        # Create Student Profile
+        db_student = models.Student(
+            user_id=db_user.id,
+            student_id_number=student.student_id_number,
+            first_name=student.first_name,
+            last_name=student.last_name,
+            contact_email=student.contact_email,
+            contact_phone=student.contact_phone,
+            program=student.program,
+            year_level=student.year_level,
+            status=student.status
+        )
+        db.add(db_student)
+        db.commit()
+        db.refresh(db_student)
+        return db_student
+    except Exception as e:
+        db.rollback()
+        raise e
 
 def update_student(db: Session, student_id: int, updates: schemas.StudentUpdate):
     student = db.query(models.Student).filter(models.Student.id == student_id).first()
@@ -67,9 +76,16 @@ def update_student(db: Session, student_id: int, updates: schemas.StudentUpdate)
 def delete_student(db: Session, student_id: int):
     student = db.query(models.Student).filter(models.Student.id == student_id).first()
     if not student: return False
-    user = db.query(models.User).filter(models.User.id == student.user_id).first()
+    
+    # We find the associated user. Deleting the user will cascade 
+    # to the student profile, which in turn cascades to assignments and attendance.
+    user_id = student.user_id
     db.delete(student)
-    if user: db.delete(user)
+    
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if user:
+        db.delete(user)
+        
     db.commit()
     return True
 
@@ -129,14 +145,18 @@ def update_clinical_area(db: Session, area_id: int, updates: schemas.ClinicalAre
 def delete_clinical_area(db: Session, area_id: int):
     area = db.query(models.ClinicalArea).filter(models.ClinicalArea.id == area_id).first()
     if not area: return False
+    
     db.delete(area)
     db.commit()
     return True
 
 # --- Assignments ---
 
-def get_assignments(db: Session):
-    return db.query(models.Assignment).all()
+def get_assignments(db: Session, skip: int = 0, limit: int = 100):
+    return db.query(models.Assignment).options(
+        joinedload(models.Assignment.student),
+        joinedload(models.Assignment.area)
+    ).offset(skip).limit(limit).all()
 
 def check_assignment_conflicts(db: Session, assignment: schemas.AssignmentCreate, exclude_id: int = None):
     # Rule 1: Student overlap check
@@ -146,6 +166,11 @@ def check_assignment_conflicts(db: Session, assignment: schemas.AssignmentCreate
         models.Assignment.start_date <= assignment.end_date,
         models.Assignment.end_date >= assignment.start_date
     )
+    
+    # Check if student is active
+    student = db.query(models.Student).filter(models.Student.id == assignment.student_id).first()
+    if student and student.status == "Inactive":
+        return {"conflict": True, "message": "Cannot assign an Inactive student to a rotation."}
     if exclude_id:
         query = query.filter(models.Assignment.id != exclude_id)
         
@@ -213,7 +238,10 @@ def delete_assignment(db: Session, assignment_id: int):
 # --- Attendance / Clocking ---
 
 def get_attendance_records(db: Session, student_id: int = None):
-    query = db.query(models.AttendanceRecord)
+    query = db.query(models.AttendanceRecord).options(
+        joinedload(models.AttendanceRecord.assignment).joinedload(models.Assignment.student),
+        joinedload(models.AttendanceRecord.assignment).joinedload(models.Assignment.area)
+    )
     if student_id:
         query = query.join(models.Assignment).filter(models.Assignment.student_id == student_id)
     return query.all()

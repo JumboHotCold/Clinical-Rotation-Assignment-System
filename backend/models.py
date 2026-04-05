@@ -15,7 +15,7 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
-    student_profile = relationship("Student", back_populates="user", uselist=False)
+    student_profile = relationship("Student", back_populates="user", uselist=False, cascade="all, delete-orphan", lazy="joined")
 
 class Student(Base):
     __tablename__ = "students"
@@ -29,11 +29,9 @@ class Student(Base):
     contact_phone = Column(String)
     program = Column(String)
     year_level = Column(String)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
-
+    status = Column(String, default="Active") # "Active" or "Inactive"
     user = relationship("User", back_populates="student_profile")
-    assignments = relationship("Assignment", back_populates="student")
+    assignments = relationship("Assignment", back_populates="student", cascade="all, delete-orphan", lazy="joined")
 
 class ClinicalArea(Base):
     __tablename__ = "clinical_areas"
@@ -44,7 +42,7 @@ class ClinicalArea(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
-    assignments = relationship("Assignment", back_populates="area")
+    assignments = relationship("Assignment", back_populates="area", cascade="all, delete-orphan", lazy="joined")
 
 class Assignment(Base):
     __tablename__ = "assignments"
@@ -62,9 +60,9 @@ class Assignment(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
-    student = relationship("Student", back_populates="assignments")
-    area = relationship("ClinicalArea", back_populates="assignments")
-    attendance_records = relationship("AttendanceRecord", back_populates="assignment")
+    student = relationship("Student", back_populates="assignments", lazy="joined")
+    area = relationship("ClinicalArea", back_populates="assignments", lazy="joined")
+    attendance_records = relationship("AttendanceRecord", back_populates="assignment", cascade="all, delete-orphan", lazy="joined")
 
 class AttendanceRecord(Base):
     __tablename__ = "attendance_records"
@@ -77,4 +75,4 @@ class AttendanceRecord(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
-    assignment = relationship("Assignment", back_populates="attendance_records")
+    assignment = relationship("Assignment", back_populates="attendance_records", lazy="joined")

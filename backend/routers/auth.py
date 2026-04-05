@@ -9,7 +9,7 @@ from ..auth import get_db, create_access_token, get_current_user, ACCESS_TOKEN_E
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/token", response_model=schemas.Token)
-def login_for_access_token(user_data: schemas.UserCreate, db: Session = Depends(get_db)):
+def login_for_access_token(user_data: schemas.LoginRequest, db: Session = Depends(get_db)):
     # Use the new identifier logic for ID or Email login
     user = crud.get_user_by_identifier(db, identifier=user_data.username)
     if not user or not crud.verify_password(user_data.password, user.hashed_password):

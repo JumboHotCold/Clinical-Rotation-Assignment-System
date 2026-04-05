@@ -48,8 +48,8 @@ def create_initial_data():
         db.commit()
     
     # Check if a student exists
-    student1 = crud.get_user_by_username(db, "C-2023-001")
-    if not student1:
+    student_record = db.query(models.Student).filter(models.Student.student_id_number == "C-2023-001").first()
+    if not student_record:
         s1 = schemas.StudentCreate(
             student_id_number="C-2023-001",
             first_name="Jane",

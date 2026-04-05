@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, UsersRound, Hospital, CalendarRange, Plus, AlertTriangle, Trash2, Edit, BarChart, Stethoscope } from 'lucide-react';
+import { LogOut, UsersRound, Hospital, CalendarRange, Plus, AlertTriangle, Trash2, Edit, BarChart, Stethoscope, UserCheck, UserX } from 'lucide-react';
 import api from '../api';
 
 export default function AdminDashboard() {
@@ -18,24 +18,32 @@ export default function AdminDashboard() {
   const [newArea, setNewArea] = useState({ name: '', max_capacity: 1 });
   const [newAssignment, setNewAssignment] = useState({ student_id: '', area_id: '', start_date: '', end_date: '', shift_start_time: '08:00', shift_end_time: '16:00', shift_type: 'Morning' });
 
+  // Edit Area State
+  const [editingAreaId, setEditingAreaId] = useState(null);
+  const [editAreaName, setEditAreaName] = useState('');
+  const [editAreaMaxCapacity, setEditAreaMaxCapacity] = useState(1);
+
   // UI state
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   const fetchDashboardData = async () => {
     try {
-      const [stRes, arRes, asRes, statRes] = await Promise.all([
+      // Use Promise.allSettled to prevent one error from blocking all data
+      const [stRes, arRes, asRes, statRes] = await Promise.allSettled([
         api.get('/students/'),
         api.get('/areas/'),
         api.get('/assignments/'),
         api.get('/analytics/dashboard')
       ]);
-      setStudents(stRes.data);
-      setAreas(arRes.data);
-      setAssignments(asRes.data);
-      setStats(statRes.data);
+
+      if (stRes.status === 'fulfilled') setStudents(stRes.value.data);
+      if (arRes.status === 'fulfilled') setAreas(arRes.value.data);
+      if (asRes.status === 'fulfilled') setAssignments(asRes.value.data);
+      if (statRes.status === 'fulfilled') setStats(statRes.value.data);
+
     } catch (err) {
-      console.error(err);
+      console.error("Dashboard fetch error:", err);
     }
   };
 
@@ -68,13 +76,25 @@ export default function AdminDashboard() {
   };
 
   const handleDeleteStudent = async (id) => {
-    if(!window.confirm("Delete this student?")) return;
+    const warning = "This action is irreversible. Are you sure you want to proceed?";
+    if(!window.confirm(warning)) return;
     try {
       await api.delete(`/students/${id}`);
-      showMessage('success', 'Student deleted.');
+      showMessage('success', 'Student and all associated records deleted permanently.');
       fetchDashboardData();
     } catch (err) {
-      showMessage('error', 'Could not delete student. Check if they have active assignments.');
+      showMessage('error', err.response?.data?.detail || 'Failed to delete student.');
+    }
+  }
+
+  const handleToggleStatus = async (student) => {
+    try {
+      const newStatus = student.status === 'Active' ? 'Inactive' : 'Active';
+      await api.put(`/students/${student.id}`, { status: newStatus });
+      showMessage('success', `Student status updated to ${newStatus}`);
+      fetchDashboardData();
+    } catch (err) {
+      showMessage('error', err.response?.data?.detail || 'Failed to update student status');
     }
   }
 
@@ -87,20 +107,43 @@ export default function AdminDashboard() {
       setNewArea({ name: '', max_capacity: 1 });
       fetchDashboardData();
     } catch (err) {
-      showMessage('error', 'Failed to create area');
+      showMessage('error', err.response?.data?.detail || 'Failed to create area');
     }
   };
 
   const handleDeleteArea = async (id) => {
-    if(!window.confirm("Delete this clinical area?")) return;
+    if(!window.confirm("This action is irreversible. Are you sure you want to proceed?")) return;
     try {
       await api.delete(`/areas/${id}`);
       showMessage('success', 'Area deleted.');
       fetchDashboardData();
     } catch (err) {
-      showMessage('error', 'Could not delete area. Check active assignments.');
+      showMessage('error', err.response?.data?.detail || 'Could not delete area. Check active assignments.');
     }
   }
+
+  const startEditArea = (area) => {
+    setEditingAreaId(area.id);
+    setEditAreaName(area.name);
+    setEditAreaMaxCapacity(area.max_capacity);
+  };
+
+  const cancelEditArea = () => {
+    setEditingAreaId(null);
+    setEditAreaName('');
+    setEditAreaMaxCapacity(1);
+  };
+
+  const saveEditArea = async (id) => {
+    try {
+      await api.put(`/areas/${id}`, { name: editAreaName, max_capacity: editAreaMaxCapacity });
+      showMessage('success', 'Facility updated successfully');
+      setEditingAreaId(null);
+      fetchDashboardData();
+    } catch (err) {
+      showMessage('error', 'Failed to update facility');
+    }
+  };
 
   // --- ASSIGNMENT CRUD ---
   const handleCreateAssignment = async (e) => {
@@ -290,16 +333,35 @@ export default function AdminDashboard() {
             <h3 style={{ borderBottom: '2.5px solid #FFF5F7', paddingBottom: '16px', marginBottom: '24px', color: 'var(--text-dark)' }}>Student Database</h3>
             <div className="table-container">
               <table>
-                <thead><tr><th>ID</th><th>Name</th><th>Program</th><th>Contact</th><th>Actions</th></tr></thead>
+                <thead><tr><th>ID</th><th>Name</th><th>Program</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
                   {students.map(s => (
                     <tr key={s.id}>
                       <td style={{ fontWeight: 600 }}>{s.student_id_number}</td>
                       <td>{s.first_name} {s.last_name}</td>
                       <td>{s.program} ({s.year_level})</td>
-                      <td>{s.contact_email}</td>
                       <td>
-                        <button onClick={() => handleDeleteStudent(s.id)} style={{ background: 'none', border: 'none', color: '#E53935', cursor: 'pointer', padding: '8px' }}><Trash2 size={18} /></button>
+                        <span className={`badge ${s.status === 'Active' ? 'badge-active' : 'badge-inactive'}`}>
+                          {s.status}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          <button 
+                            onClick={() => handleToggleStatus(s)} 
+                            title={s.status === 'Active' ? 'Deactivate Student' : 'Activate Student'}
+                            style={{ background: 'none', border: 'none', color: s.status === 'Active' ? '#9E9E9E' : '#4CAF50', cursor: 'pointer', padding: '8px' }}
+                          >
+                            {s.status === 'Active' ? <UserX size={18} /> : <UserCheck size={18} />}
+                          </button>
+                          <button 
+                            onClick={() => handleDeleteStudent(s.id)} 
+                            title="Delete Permanently (Irreversible)"
+                            style={{ background: 'none', border: 'none', color: '#E53935', cursor: 'pointer', padding: '8px' }}
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -333,11 +395,37 @@ export default function AdminDashboard() {
                 <tbody>
                   {areas.map(a => (
                     <tr key={a.id}>
-                      <td style={{ fontWeight: 600 }}>{a.name}</td>
-                      <td><span className="badge badge-inactive">Max: {a.max_capacity}</span></td>
-                      <td>
-                        <button onClick={() => handleDeleteArea(a.id)} style={{ background: 'none', border: 'none', color: '#E53935', cursor: 'pointer', padding: '8px' }}><Trash2 size={18} /></button>
-                      </td>
+                      {editingAreaId === a.id ? (
+                        <>
+                          <td>
+                            <input type="text" className="input-field" style={{ marginBottom: 0 }} value={editAreaName} onChange={e => setEditAreaName(e.target.value)} />
+                          </td>
+                          <td>
+                            <input type="number" min="1" className="input-field" style={{ marginBottom: 0 }} value={editAreaMaxCapacity} onChange={e => setEditAreaMaxCapacity(parseInt(e.target.value))} />
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '4px' }}>
+                              <button onClick={() => saveEditArea(a.id)} style={{ background: 'none', border: 'none', color: '#4CAF50', cursor: 'pointer', padding: '8px', fontWeight: 'bold' }} title="Save">Save</button>
+                              <button onClick={cancelEditArea} style={{ background: 'none', border: 'none', color: '#9E9E9E', cursor: 'pointer', padding: '8px', fontWeight: 'bold' }} title="Cancel">Cancel</button>
+                            </div>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td style={{ fontWeight: 600 }}>{a.name}</td>
+                          <td><span className="badge badge-inactive">Max: {a.max_capacity}</span></td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '4px' }}>
+                              <button onClick={() => startEditArea(a)} style={{ background: 'none', border: 'none', color: '#1976D2', cursor: 'pointer', padding: '8px' }} title="Edit">
+                                <Edit size={18} />
+                              </button>
+                              <button onClick={() => handleDeleteArea(a.id)} style={{ background: 'none', border: 'none', color: '#E53935', cursor: 'pointer', padding: '8px' }} title="Delete">
+                                <Trash2 size={18} />
+                              </button>
+                            </div>
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                   {areas.length === 0 && <tr><td colSpan="3" style={{ textAlign: 'center', padding: '32px' }}>No facilities found</td></tr>}

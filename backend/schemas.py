@@ -1,5 +1,5 @@
 from typing import List, Optional
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 from datetime import date, datetime, time
 
 class UserBase(BaseModel):
@@ -9,14 +9,17 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     password: str
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
 class User(UserBase):
+    model_config = ConfigDict(from_attributes=True)
     id: int
     must_change_password: bool
     profile_picture: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
-    class Config:
-        from_attributes = True
 
 class UserProfileUpdate(BaseModel):
     first_name: Optional[str] = None
@@ -37,6 +40,7 @@ class StudentBase(BaseModel):
     contact_phone: str
     program: str
     year_level: str
+    status: str = "Active"
 
     @field_validator('student_id_number')
     @classmethod
@@ -46,7 +50,7 @@ class StudentBase(BaseModel):
         return v
 
 class StudentCreate(StudentBase):
-    password: Optional[str] = "password123"  # Default password as per requirements
+    password: Optional[str] = "password123"
 
 class StudentUpdate(BaseModel):
     first_name: Optional[str] = None
@@ -55,14 +59,14 @@ class StudentUpdate(BaseModel):
     contact_phone: Optional[str] = None
     program: Optional[str] = None
     year_level: Optional[str] = None
+    status: Optional[str] = None
 
 class Student(StudentBase):
+    model_config = ConfigDict(from_attributes=True)
     id: int
     user_id: int
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
-    class Config:
-        from_attributes = True
 
 class ClinicalAreaBase(BaseModel):
     name: str
@@ -76,11 +80,10 @@ class ClinicalAreaUpdate(BaseModel):
     max_capacity: Optional[int] = None
 
 class ClinicalArea(ClinicalAreaBase):
+    model_config = ConfigDict(from_attributes=True)
     id: int
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
-    class Config:
-        from_attributes = True
 
 class AssignmentBase(BaseModel):
     student_id: int
@@ -104,14 +107,13 @@ class AssignmentUpdate(BaseModel):
     status: Optional[str] = None
 
 class Assignment(AssignmentBase):
+    model_config = ConfigDict(from_attributes=True)
     id: int
     date_assigned: Optional[datetime] = None
-    student: Student
-    area: ClinicalArea
+    student: Optional[Student] = None
+    area: Optional[ClinicalArea] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
-    class Config:
-        from_attributes = True
 
 class AttendanceRecordBase(BaseModel):
     assignment_id: int
@@ -127,13 +129,11 @@ class AttendanceRecordUpdate(BaseModel):
     actual_time_out: Optional[time] = None
 
 class AttendanceRecord(AttendanceRecordBase):
+    model_config = ConfigDict(from_attributes=True)
     id: int
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
-    class Config:
-        from_attributes = True
 
-# Also returning a response for auth
 class Token(BaseModel):
     access_token: str
     token_type: str
